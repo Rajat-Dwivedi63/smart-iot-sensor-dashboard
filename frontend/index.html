@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Smart IoT Sensor Dashboard - Real-time Arduino sensor monitoring for temperature, humidity, and light."/>
+  <title>Smart IoT Sensor Dashboard</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-900:  #0a0e1a;
+      --bg-800:  #0f1628;
+      --bg-700:  #151e35;
+      --bg-600:  #1c2845;
+      --border:  rgba(99, 133, 255, 0.15);
+      --accent:  #4f8ef7;
+      --accent2: #7c3aed;
+      --teal:    #06b6d4;
+      --green:   #10b981;
+      --orange:  #f59e0b;
+      --red:     #ef4444;
+      --text-1:  #f0f4ff;
+      --text-2:  #8fa3cc;
+      --text-3:  #4d6494;
+      --card-shadow: 0 4px 24px rgba(0,0,0,0.5);
+      --glow:    0 0 20px rgba(79, 142, 247, 0.25);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-900);
+      color: var(--text-1);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Background grid */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(79,142,247,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(79,142,247,.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    header {
+      background: linear-gradient(135deg, var(--bg-800), var(--bg-700));
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      position: sticky; top: 0; z-index: 100;
+      backdrop-filter: blur(12px);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: var(--text-1);
+    }
+
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem;
+    }
+
+    .header-right {
+      display: flex; align-items: center; gap: 1rem;
+    }
+
+    .status-pill {
+      display: flex; align-items: center; gap: .5rem;
+      background: rgba(16,185,129,.12);
+      border: 1px solid rgba(16,185,129,.3);
+      border-radius: 999px;
+      padding: .3rem .9rem;
+      font-size: .8rem; font-weight: 500; color: var(--green);
+    }
+
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: .5; transform: scale(1.4); }
+    }
+
+    .timestamp {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .78rem;
+      color: var(--text-3);
+    }
+
+    /* ── Layout ──────────────────────────────────────────────── */
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 4rem;
+    }
+
+    .section-title {
+      font-size: .7rem;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--text-3);
+      margin-bottom: 1rem;
+    }
+
+    /* ── Metric Cards ─────────────────────────────────────────── */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 2rem;
+    }
+
+    .card {
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 1.5rem;
+      box-shadow: var(--card-shadow);
+      transition: transform .2s, box-shadow .2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--card-shadow), var(--glow);
+    }
+
+    .card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 3px;
+      border-radius: 20px 20px 0 0;
+    }
+
+    .card.temp::before  { background: linear-gradient(90deg, #ef4444, #f97316); }
+    .card.hum::before   { background: linear-gradient(90deg, #06b6d4, #3b82f6); }
+    .card.light::before { background: linear-gradient(90deg, #f59e0b, #eab308); }
+    .card.stat::before  { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+
+    .metric-label {
+      font-size: .78rem; font-weight: 500;
+      color: var(--text-2);
+      margin-bottom: .5rem;
+      display: flex; align-items: center; gap: .4rem;
+    }
+
+    .metric-icon {
+      font-size: 1rem;
+    }
+
+    .metric-value {
+      font-size: 2.6rem; font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-unit {
+      font-size: 1rem; font-weight: 400;
+      color: var(--text-2);
+      margin-left: .25rem;
+    }
+
+    .metric-sub {
+      font-size: .75rem; color: var(--text-3);
+      margin-top: .4rem;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .metric-bar {
+      margin-top: 1rem;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--bg-700);
+      overflow: hidden;
+    }
+
+    .metric-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width .6s ease;
+    }
+
+    .temp-color  { color: #f97316; }
+    .hum-color   { color: #06b6d4; }
+    .light-color { color: #f59e0b; }
+
+    .temp-bar-fill  { background: linear-gradient(90deg, #ef4444, #f97316); }
+    .hum-bar-fill   { background: linear-gradient(90deg, #06b6d4, #3b82f6); }
+    .light-bar-fill { background: linear-gradient(90deg, #f59e0b, #eab308); }
+
+    /* ── Stats Row ───────────────────────────────────────────── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .stat-item {
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.25rem;
+    }
+
+    .stat-label { font-size: .7rem; color: var(--text-3); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+
+    .stat-val {
+      font-size: 1.4rem; font-weight: 700; color: var(--text-1);
+      margin-top: .2rem;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── Chart Section ───────────────────────────────────────── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .chart-card {
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 1.5rem;
+      box-shadow: var(--card-shadow);
+    }
+
+    .chart-title {
+      font-size: .9rem; font-weight: 600; color: var(--text-1);
+      margin-bottom: 1.25rem;
+    }
+
+    .chart-container { position: relative; height: 200px; }
+
+    /* ── Data Table ──────────────────────────────────────────── */
+    .table-card {
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--card-shadow);
+    }
+
+    .table-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .table-header h3 { font-size: .95rem; font-weight: 600; }
+
+    .btn-refresh {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none; border-radius: 8px;
+      color: #fff; font-size: .78rem; font-weight: 600;
+      padding: .4rem .9rem;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+    .btn-refresh:hover { opacity: .85; }
+
+    table { width: 100%; border-collapse: collapse; }
+
+    thead { background: var(--bg-700); }
+
+    th {
+      text-align: left;
+      padding: .75rem 1.5rem;
+      font-size: .7rem;
+      color: var(--text-3);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    td {
+      padding: .7rem 1.5rem;
+      font-size: .85rem;
+      border-bottom: 1px solid var(--border);
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-2);
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--bg-700); transition: background .15s; }
+
+    /* ── Responsive ──────────────────────────────────────────── */
+    @media (max-width: 640px) {
+      header { padding: 0 1rem; }
+      main   { padding: 1rem 1rem 3rem; }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── HEADER ─────────────────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">📡</div>
+    IoT Sensor Dashboard
+  </div>
+  <div class="header-right">
+    <div class="status-pill" id="status-pill">
+      <span class="dot"></span> Live
+    </div>
+    <div class="timestamp" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- ── MAIN ───────────────────────────────────────────────────────── -->
+<main>
+  <!-- Live Readings -->
+  <p class="section-title">Live Sensor Readings</p>
+  <div class="metric-grid">
+
+    <!-- Temperature -->
+    <div class="card temp">
+      <div class="metric-label"><span class="metric-icon">🌡️</span> Temperature</div>
+      <div class="metric-value temp-color" id="val-temp">--<span class="metric-unit">°C</span></div>
+      <div class="metric-sub" id="sub-temp">Fetching…</div>
+      <div class="metric-bar"><div class="metric-bar-fill temp-bar-fill" id="bar-temp" style="width:0%"></div></div>
+    </div>
+
+    <!-- Humidity -->
+    <div class="card hum">
+      <div class="metric-label"><span class="metric-icon">💧</span> Humidity</div>
+      <div class="metric-value hum-color" id="val-hum">--<span class="metric-unit">%</span></div>
+      <div class="metric-sub" id="sub-hum">Fetching…</div>
+      <div class="metric-bar"><div class="metric-bar-fill hum-bar-fill" id="bar-hum" style="width:0%"></div></div>
+    </div>
+
+    <!-- Light -->
+    <div class="card light">
+      <div class="metric-label"><span class="metric-icon">☀️</span> Light Intensity</div>
+      <div class="metric-value light-color" id="val-light">--<span class="metric-unit">lux</span></div>
+      <div class="metric-sub" id="sub-light">Fetching…</div>
+      <div class="metric-bar"><div class="metric-bar-fill light-bar-fill" id="bar-light" style="width:0%"></div></div>
+    </div>
+
+  </div>
+
+  <!-- 24h Stats -->
+  <p class="section-title">24-Hour Statistics</p>
+  <div class="stats-grid">
+    <div class="stat-item">
+      <div class="stat-label">🌡 Temp Min</div>
+      <div class="stat-val" id="stat-temp-min">--</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label">🌡 Temp Max</div>
+      <div class="stat-val" id="stat-temp-max">--</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label">🌡 Temp Avg</div>
+      <div class="stat-val" id="stat-temp-avg">--</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label">💧 Hum Min</div>
+      <div class="stat-val" id="stat-hum-min">--</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label">💧 Hum Max</div>
+      <div class="stat-val" id="stat-hum-max">--</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label">💧 Hum Avg</div>
+      <div class="stat-val" id="stat-hum-avg">--</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <p class="section-title">Historical Trends</p>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title">🌡️ Temperature over Time</div>
+      <div class="chart-container"><canvas id="chart-temp"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">💧 Humidity over Time</div>
+      <div class="chart-container"><canvas id="chart-hum"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">☀️ Light Intensity over Time</div>
+      <div class="chart-container"><canvas id="chart-light"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Data Table -->
+  <p class="section-title">Recent Readings</p>
+  <div class="table-card">
+    <div class="table-header">
+      <h3>Sensor Log</h3>
+      <button class="btn-refresh" onclick="fetchHistory()">↻ Refresh</button>
+    </div>
+    <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Timestamp</th>
+          <th>Temperature (°C)</th>
+          <th>Humidity (%)</th>
+          <th>Light (lux)</th>
+        </tr>
+      </thead>
+      <tbody id="data-table"></tbody>
+    </table>
+    </div>
+  </div>
+</main>
+
+<script>
+  const API = 'http://localhost:5000/api';
+
+  // ── Clock ────────────────────────────────────────────────────
+  function updateClock() {
+    document.getElementById('clock').textContent =
+      new Date().toLocaleTimeString('en-GB');
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ── Chart setup ──────────────────────────────────────────────
+  const chartOpts = (color) => ({
+    responsive: true, maintainAspectRatio: false,
+    animation: { duration: 400 },
+    plugins: { legend: { display: false } },
+    scales: {
+      x: {
+        ticks: { color: '#4d6494', font: { size: 10 }, maxTicksLimit: 8 },
+        grid:  { color: 'rgba(99,133,255,.07)' },
+      },
+      y: {
+        ticks: { color: '#4d6494', font: { size: 10 } },
+        grid:  { color: 'rgba(99,133,255,.07)' },
+      },
+    },
+  });
+
+  const mkChart = (id, color, label) => new Chart(
+    document.getElementById(id).getContext('2d'),
+    {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          label,
+          data: [],
+          borderColor: color,
+          backgroundColor: color + '22',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          fill: true,
+          tension: 0.4,
+        }],
+      },
+      options: chartOpts(color),
+    }
+  );
+
+  const charts = {
+    temp:  mkChart('chart-temp',  '#f97316', 'Temperature °C'),
+    hum:   mkChart('chart-hum',   '#06b6d4', 'Humidity %'),
+    light: mkChart('chart-light', '#f59e0b', 'Light lux'),
+  };
+
+  function updateChart(chart, labels, data) {
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = data;
+    chart.update();
+  }
+
+  // ── Fetch Latest ─────────────────────────────────────────────
+  async function fetchLatest() {
+    try {
+      const r = await fetch(`${API}/latest`);
+      const d = await r.json();
+
+      if (!d || !d.temperature) return;
+
+      const fmt = (v) => parseFloat(v).toFixed(1);
+
+      setText('val-temp',  `${fmt(d.temperature)}<span class="metric-unit">°C</span>`);
+      setText('val-hum',   `${fmt(d.humidity)}<span class="metric-unit">%</span>`);
+      setText('val-light', `${d.light}<span class="metric-unit">lux</span>`);
+
+      const ts = new Date(d.recorded_at).toLocaleTimeString();
+      document.getElementById('sub-temp').textContent  = `Last: ${ts}`;
+      document.getElementById('sub-hum').textContent   = `Last: ${ts}`;
+      document.getElementById('sub-light').textContent = `Last: ${ts}`;
+
+      // Progress bars (0-50°C, 0-100%, 0-1023 lux)
+      setBar('bar-temp',  (d.temperature / 50)   * 100);
+      setBar('bar-hum',    d.humidity);
+      setBar('bar-light', (d.light / 1023) * 100);
+    } catch (e) {
+      console.warn('API not reachable, using demo data');
+      useDemoLatest();
+    }
+  }
+
+  // ── Fetch History ────────────────────────────────────────────
+  async function fetchHistory() {
+    try {
+      const r = await fetch(`${API}/history?limit=20`);
+      const rows = await r.json();
+      renderTable(rows);
+      const labels = rows.map(r => new Date(r.recorded_at).toLocaleTimeString());
+      updateChart(charts.temp,  labels, rows.map(r => r.temperature));
+      updateChart(charts.hum,   labels, rows.map(r => r.humidity));
+      updateChart(charts.light, labels, rows.map(r => r.light));
+    } catch {
+      useDemoHistory();
+    }
+  }
+
+  // ── Fetch Stats ──────────────────────────────────────────────
+  async function fetchStats() {
+    try {
+      const r = await fetch(`${API}/stats`);
+      const s = await r.json();
+      if (!s) return;
+      document.getElementById('stat-temp-min').textContent = s.temp_min ?? '--';
+      document.getElementById('stat-temp-max').textContent = s.temp_max ?? '--';
+      document.getElementById('stat-temp-avg').textContent = s.temp_avg ?? '--';
+      document.getElementById('stat-hum-min').textContent  = s.hum_min  ?? '--';
+      document.getElementById('stat-hum-max').textContent  = s.hum_max  ?? '--';
+      document.getElementById('stat-hum-avg').textContent  = s.hum_avg  ?? '--';
+    } catch { /* backend not running */ }
+  }
+
+  // ── Table render ─────────────────────────────────────────────
+  function renderTable(rows) {
+    const tbody = document.getElementById('data-table');
+    tbody.innerHTML = rows.slice().reverse().slice(0, 15).map((r, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${new Date(r.recorded_at).toLocaleString()}</td>
+        <td class="temp-color">${parseFloat(r.temperature).toFixed(1)}</td>
+        <td class="hum-color">${parseFloat(r.humidity).toFixed(1)}</td>
+        <td class="light-color">${r.light}</td>
+      </tr>`).join('');
+  }
+
+  // ── Demo data (when backend offline) ─────────────────────────
+  function useDemoLatest() {
+    const t = (24 + Math.random() * 4).toFixed(1);
+    const h = (58 + Math.random() * 8).toFixed(1);
+    const l = Math.round(400 + Math.random() * 200);
+    setText('val-temp',  `${t}<span class="metric-unit">°C</span>`);
+    setText('val-hum',   `${h}<span class="metric-unit">%</span>`);
+    setText('val-light', `${l}<span class="metric-unit">lux</span>`);
+    setBar('bar-temp',  (t / 50) * 100);
+    setBar('bar-hum',    h);
+    setBar('bar-light', (l / 1023) * 100);
+    document.getElementById('sub-temp').textContent  = '(demo mode)';
+    document.getElementById('sub-hum').textContent   = '(demo mode)';
+    document.getElementById('sub-light').textContent = '(demo mode)';
+  }
+
+  function useDemoHistory() {
+    const n = 20;
+    const labels = Array.from({length: n}, (_, i) => {
+      const d = new Date(); d.setMinutes(d.getMinutes() - (n - i) * 2);
+      return d.toLocaleTimeString();
+    });
+    const temps  = labels.map(() => +(24 + Math.random() * 4).toFixed(1));
+    const hums   = labels.map(() => +(58 + Math.random() * 8).toFixed(1));
+    const lights = labels.map(() => Math.round(400 + Math.random() * 200));
+    updateChart(charts.temp,  labels, temps);
+    updateChart(charts.hum,   labels, hums);
+    updateChart(charts.light, labels, lights);
+    const rows = labels.map((ts, i) => ({
+      recorded_at: ts,
+      temperature: temps[i],
+      humidity: hums[i],
+      light: lights[i],
+    }));
+    renderTable(rows);
+    // fill stats
+    document.getElementById('stat-temp-min').textContent = Math.min(...temps).toFixed(1);
+    document.getElementById('stat-temp-max').textContent = Math.max(...temps).toFixed(1);
+    document.getElementById('stat-temp-avg').textContent = (temps.reduce((a,b)=>a+b)/temps.length).toFixed(1);
+    document.getElementById('stat-hum-min').textContent  = Math.min(...hums).toFixed(1);
+    document.getElementById('stat-hum-max').textContent  = Math.max(...hums).toFixed(1);
+    document.getElementById('stat-hum-avg').textContent  = (hums.reduce((a,b)=>a+b)/hums.length).toFixed(1);
+  }
+
+  // ── Utils ─────────────────────────────────────────────────────
+  function setText(id, html) { document.getElementById(id).innerHTML = html; }
+  function setBar(id, pct)   { document.getElementById(id).style.width = Math.min(100, pct) + '%'; }
+
+  // ── Bootstrap ─────────────────────────────────────────────────
+  fetchLatest();
+  fetchHistory();
+  fetchStats();
+  setInterval(fetchLatest,  3000);   // refresh every 3 s
+  setInterval(fetchHistory, 10000);  // refresh every 10 s
+  setInterval(fetchStats,   30000);  // refresh every 30 s
+</script>
+</body>
+</html>
